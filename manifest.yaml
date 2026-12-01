@@ -1,0 +1,16 @@
+manifestVersion: 1
+name: "@puddleworks/search"
+version: "2026.12.01.1"
+description: "Finds swamp extensions that may already do what was asked, in your organisation's collectives first and then the registry, with each one's adoption barriers and a Reuse / Smoosh / Create hint."
+labels:
+  - search
+  - reuse
+  - registry
+visibility: public
+license: MIT
+repository: "https://github.com/puddle-works/search"
+additionalFiles:
+  - README.md
+  - LICENSE
+models:
+  - search.ts
