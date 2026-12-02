@@ -66,6 +66,11 @@ it is in the output's `dataArtifacts` entry named `result`.
 
 Set `"barriers": false` to skip step 3 when only names are needed.
 
+When more extensions matched than `max`, the result says `truncated: true`.
+Anything Search couldn't read, such as a registry entry that timed out or a
+GitHub rate limit, is logged as a warning with the reason, and the search
+carries on without it.
+
 ### Barriers
 
 | Barrier                 | Means                                                        |
@@ -98,6 +103,12 @@ Set when creating the behaviour, for example
 | `contentType` | empty   | Only `behaviors`, `workflows`, `vaults`, `datastores` or `reports`.             |
 | `licensed`    | false   | Only extensions with a licence. Off, so unlicensed ones show up with a barrier. |
 | `githubToken` | none    | A read-only GitHub token from a vault, to read more rubrics an hour. Sensitive. |
+
+Set it from a vault, never as plain text: swamp refuses a literal value, for
+example `--global-arg "githubToken=${{ vault.get('my-vault', 'github') }}"`. It
+is sent only to `api.github.com`, never to the hosts review files are downloaded
+from, and is never logged. A token GitHub refuses (expired or revoked) makes
+rubrics read as "not checked", not as missing.
 
 Without a token GitHub allows 60 reads an hour. Reads are remembered for a day,
 so repeated candidates cost nothing.

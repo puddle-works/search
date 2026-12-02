@@ -4,7 +4,7 @@
  *
  * Run with: make test
  */
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { createModelTestContext } from "jsr:@swamp-club/swamp-testing@0.20261030.68";
 import { GlobalArgsSchema, model } from "./search.ts";
 import { parseSearchResult } from "./_lib/contract.ts";
@@ -129,4 +129,52 @@ Deno.test("the GitHub token is optional and marked sensitive", () => {
   assertEquals(GlobalArgsSchema.parse({}).licensed, false);
   const meta = GlobalArgsSchema.shape.githubToken.meta();
   assertEquals(meta?.sensitive, true);
+});
+
+Deno.test("find logs what it is doing, and each failed read as a warning", async () => {
+  const ports = stub();
+  ports.info = () => Promise.reject(new Error("timed out"));
+  const { context, getLogs } = createModelTestContext({
+    globalArgs: GlobalArgsSchema.parse({ collectives: ["acme"] }),
+  });
+  await model.methods.find.execute(
+    { text: "stale branches", max: 1, barriers: true, _ports: ports },
+    context,
+  );
+  const logs = getLogs().map((l) => [l.level, l.message, l.args[0]]);
+  assertEquals(logs[0], ["info", "Searching for {text}", {
+    text: "stale branches",
+  }]);
+  assert(
+    logs.some(([level, message, args]) =>
+      level === "warning" && message === "{warning}" &&
+      (args as { warning: string }).warning ===
+        "Could not read @acme/stale from the registry: timed out"
+    ),
+    JSON.stringify(logs),
+  );
+});
+
+Deno.test("assess_extension says why it couldn't read an extension", async () => {
+  const ports = stub();
+  ports.info = () => Promise.reject(new Error("not found"));
+  const { context, getLogs, getWrittenResources } = createModelTestContext({
+    globalArgs: GlobalArgsSchema.parse({}),
+  });
+  await model.methods.assess_extension.execute(
+    { extension: "@team-a/gone", _ports: ports },
+    context,
+  );
+  const result = parseSearchResult(
+    (getWrittenResources() as unknown as Written[])
+      .find((w) => w.specName === "result")!.data,
+  );
+  assertEquals([result.ok, result.found], [false, []]);
+  assert(
+    getLogs().some((l) =>
+      l.level === "warning" &&
+      (l.args[0] as { warning?: string })?.warning ===
+        "Could not read @team-a/gone from the registry: not found"
+    ),
+  );
 });

@@ -15,7 +15,7 @@
  *
  * @module
  */
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.6.7";
 import {
   FORMAT,
   type SearchResult,
@@ -107,7 +107,10 @@ interface Ctx {
     name: string,
     data: Record<string, unknown>,
   ) => Promise<unknown>;
-  logger: { info: (msg: string, props: Record<string, unknown>) => void };
+  logger: {
+    info: (msg: string, props: Record<string, unknown>) => void;
+    warn: (msg: string, props: Record<string, unknown>) => void;
+  };
 }
 
 const CacheSchema = z.object({
@@ -192,9 +195,10 @@ export const model = {
         },
         context: Ctx,
       ) => {
+        context.logger.info("Searching for {text}", { text: args.text });
         const settings = GlobalArgsSchema.parse(context.globalArgs ?? {});
         const ports = args._ports ?? swampPorts(settings.githubToken);
-        const { result, cache } = await find(
+        const { result, cache, warnings } = await find(
           {
             text: args.text,
             max: args.max ?? 3,
@@ -206,6 +210,9 @@ export const model = {
           new Date().toISOString(),
           await loadCache(context),
         );
+        for (const warning of warnings) {
+          context.logger.warn("{warning}", { warning });
+        }
         context.logger.info("Found {n} for {query}: {hint}", {
           n: result.found.length,
           query: result.query,
@@ -226,10 +233,12 @@ export const model = {
         context: Ctx,
       ) => {
         collectiveOf(args.extension);
+        context.logger.info("Assessing {e}", { e: args.extension });
         const settings = GlobalArgsSchema.parse(context.globalArgs ?? {});
         const ports = args._ports ?? swampPorts(settings.githubToken);
         const now = new Date().toISOString();
         const cache = await loadCache(context);
+        const warnings: string[] = [];
         const found = await candidate(
           { name: args.extension, description: "", labels: [] },
           false,
@@ -237,7 +246,11 @@ export const model = {
           ports,
           now,
           cache,
+          warnings,
         );
+        for (const warning of warnings) {
+          context.logger.warn("{warning}", { warning });
+        }
         const result: SearchResult = {
           format: FORMAT,
           ref: null,
@@ -251,6 +264,7 @@ export const model = {
           searchedAt: now,
           ok: found.facts !== null,
           found: found.facts ? [found] : [],
+          truncated: false,
           hint: null,
         };
         context.logger.info("{e}: {n} barriers", {

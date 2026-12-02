@@ -7,7 +7,7 @@
  *
  * @module
  */
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.6.7";
 import type { ReviewFile } from "./supply.ts";
 
 /** Longest a single network read may take. */
@@ -17,9 +17,12 @@ const MAX_REVIEW_BYTES = 1_000_000;
 /** Most review files read from one repository. */
 const MAX_REVIEW_FILES = 20;
 
-/** A status that says nothing about the repository itself. */
+/**
+ * A status that says nothing about the repository itself: a refused or
+ * expired token (401), a rate limit (403, 429) or an outage.
+ */
 const transient = (status: number) =>
-  status === 403 || status === 429 || status >= 500;
+  status === 401 || status === 403 || status === 429 || status >= 500;
 
 /** Read a body as text, or null if it is larger than the cap. */
 async function cappedText(response: Response): Promise<string | null> {

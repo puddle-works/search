@@ -5,7 +5,7 @@
  *
  * Run with: make test
  */
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   type Cache,
   find,
@@ -347,4 +347,134 @@ Deno.test("the ref is echoed back and the result names its format", async () => 
   assertEquals(result.format, "puddleworks.dev/search-result/v1");
   assertEquals(result.ref, "capture:r-1");
   assertEquals(result.searchedAt, NOW);
+});
+
+Deno.test("truncated says when more matched than max", async () => {
+  const many = ports({
+    "*": [{ name: "@x/a" }, { name: "@x/b" }, { name: "@x/c" }],
+  });
+  const cut = await find(
+    input("stale branches", { max: 2 }),
+    many.ports,
+    ANY,
+    NOW,
+    {},
+  );
+  assertEquals(cut.result.found.length, 2);
+  assertEquals(cut.result.truncated, true);
+  const all = await find(
+    input("stale branches", { max: 3 }),
+    many.ports,
+    ANY,
+    NOW,
+    {},
+  );
+  assertEquals(all.result.truncated, false);
+  // Stopping before the registry was searched counts as truncated too.
+  const early = ports(
+    { acme: [{ name: "@acme/a" }], "*": [] },
+    {},
+    { collectives: ["acme"] },
+  );
+  const r = await find(
+    input("stale branches", { max: 1 }),
+    early.ports,
+    ANY,
+    NOW,
+    {},
+  );
+  assertEquals(r.result.truncated, true);
+  assert(
+    !early.calls.includes("search extension search stale branches --json"),
+  );
+});
+
+Deno.test("each read that fails is reported as a warning, and the search carries on", async () => {
+  const { ports: p } = ports({ "*": [{ name: "@x/a" }, { name: "@x/b" }] });
+  p.whoami = () => Promise.reject(new Error("Not signed in"));
+  p.info = (name) =>
+    name === "@x/a"
+      ? Promise.reject(new Error("timed out"))
+      : Promise.resolve(info(name));
+  p.reviews = () => Promise.reject(new Error("GitHub refused the read (429)"));
+  const { result, warnings } = await find(
+    input("stale branches"),
+    p,
+    { ...ANY, collectives: [] },
+    NOW,
+    {},
+  );
+  assertEquals(result.ok, true);
+  assertEquals(result.found.map((f) => f.name), ["@x/a", "@x/b"]);
+  assertEquals(result.found[1].facts?.reviewChecked, false);
+  assertEquals(result.found[1].barriers, []);
+  assertEquals(warnings, [
+    "Could not read the account's collectives, so only the registry was searched: Not signed in",
+    "Could not read @x/a from the registry: timed out",
+    "Could not check @x/b's review rubric: GitHub refused the read (429)",
+  ]);
+});
+
+Deno.test("a collective setting that isn't a collective name is warned about", async () => {
+  const { ports: p } = ports({});
+  const { warnings } = await find(
+    input("stale branches"),
+    p,
+    {
+      ...ANY,
+      collectives: ["team-a", "bad name"],
+    },
+    NOW,
+    {},
+  );
+  assertEquals(warnings, [
+    "Ignored 'bad name' in the collectives setting: not a collective name.",
+  ]);
+  const failed = await find(
+    input("stale branches"),
+    ports({}, {}, { failSearch: true }).ports,
+    ANY,
+    NOW,
+    {},
+  );
+  assertEquals(failed.warnings, [
+    "The registry search failed: no swamp",
+  ]);
+});
+
+Deno.test("the stored cache keeps no one's name: only the facts Search reads", async () => {
+  const { ports: p } = ports(
+    { "*": [{ name: "@x/tool" }] },
+    {
+      "@x/tool": info("@x/tool", {
+        author: { username: "ada", displayName: "Ada Lovelace" },
+      }),
+    },
+  );
+  const { cache } = await find(input("stale branches"), p, ANY, NOW, {});
+  assert(!JSON.stringify(cache).includes("Ada"), JSON.stringify(cache));
+});
+
+Deno.test("a cache written by the first version is dropped, not read as facts", async () => {
+  const { ports: p, calls } = ports({ "*": [{ name: "@x/tool" }] });
+  const old: Cache = {
+    "search:extension search stale branches --json": {
+      at: NOW,
+      value: [{ name: "@x/tool", author: { displayName: "Ada" } }],
+    },
+    "info:@x/tool": { at: NOW, value: { name: "@x/tool", pullCount: 1 } },
+    // Read with a refused token, which the first version took for no rubric.
+    "reviews:@x/tool@2026.11.20.1": { at: NOW, value: null },
+  };
+  const { result, cache } = await find(
+    input("stale branches"),
+    p,
+    ANY,
+    NOW,
+    old,
+  );
+  assertEquals(result.found[0].facts?.license, "MIT");
+  assert(calls.includes("info @x/tool"));
+  assertEquals(result.found[0].barriers, []);
+  assertEquals(Object.keys(cache).some((k) => k in old), false);
 });

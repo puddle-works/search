@@ -4,7 +4,7 @@
  *
  * Run with: make test
  */
-import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import { FORMAT, parseSearchResult } from "./contract.ts";
 
 const example = JSON.parse(
@@ -21,6 +21,12 @@ Deno.test("the published example is a valid search-result/v1", () => {
   assertEquals(r.format, FORMAT);
   assertEquals(r.found[0].fromCollective, true);
   assertEquals(r.hint?.suggestion, "reuse");
+  assertEquals(r.truncated, false);
+});
+
+Deno.test("a result written before truncated was added reads as not truncated", () => {
+  const { truncated: _, ...older } = example;
+  assertEquals(parseSearchResult(older).truncated, false);
 });
 
 Deno.test("a reader ignores fields it doesn't know", () => {

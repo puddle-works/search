@@ -5,7 +5,7 @@
  *
  * Run with: make test
  */
-import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import {
   ampRepository,
   assess,

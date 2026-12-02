@@ -5,7 +5,7 @@
  *
  * Run with: make test
  */
-import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { githubReviews } from "./github.ts";
 
 /** A fetch stub answering by URL, recording each call and whether it had a timeout. */
@@ -111,4 +111,16 @@ Deno.test("a token goes only to api.github.com, never to raw file hosts", async 
   seen.length = 0;
   await githubReviews("acme", "tool", get);
   assert(seen.every((s) => s.auth === null));
+});
+
+Deno.test("a refused token is never a barrier: 401 is a failed read, not a missing rubric", async () => {
+  const s = stubFetch({
+    [`${API}/contents/swamp-extension-review`]: () =>
+      new Response("", { status: 401 }),
+  });
+  await assertRejects(
+    () => githubReviews("acme", "tool", s.get, "ghp_expired"),
+    Error,
+    "401",
+  );
 });

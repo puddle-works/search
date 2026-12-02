@@ -34,6 +34,7 @@ test it against the same file.
 | `searchedAt` | When, as an ISO time.                                                                   |
 | `ok`         | False when no search succeeded or there was nothing to search for. Carry on without it. |
 | `found[]`    | Up to `max` candidates, the organisation's first.                                       |
+| `truncated`  | True when more matched than `max`, so `found` isn't everything. Missing reads as false. |
 | `hint`       | `{suggestion, verdicts, reason}`, or null when `ok` is false or for `assess_extension`. |
 
 Each `found[]` entry has:

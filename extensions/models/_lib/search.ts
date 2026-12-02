@@ -174,11 +174,21 @@ async function remembered<T>(
   return value;
 }
 
-/** Only the entries still fresh, so the stored cache does not grow forever. */
+/**
+ * What each cached read is keyed by. Entries under any other key were written
+ * in another shape, such as the first version's raw registry output, and are
+ * dropped rather than read.
+ */
+const CACHE_KEYS = /^(rows|facts|rubric):/;
+
+/**
+ * Only the entries still fresh and in this version's shape, so the stored
+ * cache does not grow forever and never hands back an old shape.
+ */
 function fresh(cache: Cache, now: string): Cache {
   return Object.fromEntries(
-    Object.entries(cache).filter(([, e]) =>
-      Date.parse(now) - Date.parse(e.at) < CACHE_MS
+    Object.entries(cache).filter(([key, e]) =>
+      CACHE_KEYS.test(key) && Date.parse(now) - Date.parse(e.at) < CACHE_MS
     ),
   );
 }
@@ -187,6 +197,11 @@ interface Row {
   name: string;
   description: string;
   labels: string[];
+}
+
+/** An error's message, on one line. */
+function why(error: unknown): string {
+  return clean(error instanceof Error ? error.message : String(error), 200);
 }
 
 function rowOf(r: unknown): Row | null {
@@ -203,7 +218,8 @@ function rowOf(r: unknown): Row | null {
 
 /**
  * One candidate, with its registry facts, review and barriers when `barriers`
- * is set. Facts that can't be read leave the candidate without them.
+ * is set. Facts that can't be read leave the candidate without them; each
+ * read that fails adds a line to `warnings`.
  */
 export async function candidate(
   row: Row,
@@ -212,6 +228,7 @@ export async function candidate(
   ports: FindPorts,
   now: string,
   cache: Cache,
+  warnings: string[] = [],
 ): Promise<Found> {
   const bare: Found = {
     name: row.name,
@@ -225,15 +242,17 @@ export async function candidate(
   if (!barriers) return bare;
   let facts;
   try {
-    facts = parseSupply(
-      await remembered(
-        cache,
-        `info:${row.name}`,
-        now,
-        () => ports.info(row.name),
-      ),
+    // Only the parsed facts are remembered: the raw output names people.
+    facts = await remembered(
+      cache,
+      `facts:${row.name}`,
+      now,
+      async () => parseSupply(await ports.info(row.name)),
     );
-  } catch {
+  } catch (error) {
+    warnings.push(
+      `Could not read ${row.name} from the registry: ${why(error)}`,
+    );
     return bare;
   }
   let reviews: Review[] | null | undefined = null;
@@ -246,14 +265,17 @@ export async function candidate(
     try {
       const files = await remembered(
         cache,
-        `reviews:${row.name}@${facts.latestVersion}`,
+        `rubric:${row.name}@${facts.latestVersion}`,
         now,
         () => ports.reviews(repository),
       );
       if (files) ({ reviews, broken } = parseReviewFiles(files));
-    } catch {
+    } catch (error) {
       // A rate limit or outage says nothing about the extension.
       reviews = undefined;
+      warnings.push(
+        `Could not check ${row.name}'s review rubric: ${why(error)}`,
+      );
     }
   }
   const a = assess(facts, reviews, now, broken);
@@ -289,7 +311,8 @@ export interface FindInput {
 /**
  * Search the organisation's collectives, then the registry, for what was
  * asked, keeping up to `max` candidates with the organisation's first. A
- * search that fails, or finds nothing to search for, is `ok: false`.
+ * search that fails, or finds nothing to search for, is `ok: false`. Each
+ * read that failed is described in `warnings`, for the caller to log.
  */
 export async function find(
   input: FindInput,
@@ -297,8 +320,18 @@ export async function find(
   settings: SearchSettings,
   now: string,
   stored: Cache,
-): Promise<{ result: SearchResult; cache: Cache }> {
+): Promise<{ result: SearchResult; cache: Cache; warnings: string[] }> {
   const cache = fresh(stored, now);
+  const warnings: string[] = [];
+  for (const c of settings.collectives) {
+    if (!SLUG.test(c.toLowerCase())) {
+      warnings.push(
+        `Ignored '${
+          clean(c, 60)
+        }' in the collectives setting: not a collective name.`,
+      );
+    }
+  }
   const query = searchQuery(input.text);
   const slugs = (names: string[]) => [
     ...new Set(names.map((c) => c.toLowerCase()).filter((c) => SLUG.test(c))),
@@ -321,52 +354,82 @@ export async function find(
         scope: { collectives: slugs(settings.collectives), registry: true },
         ok: false,
         found: [],
+        truncated: false,
         hint: null,
       },
       cache,
+      warnings,
     };
   }
   let collectives = slugs(settings.collectives);
   if (settings.collectives.length === 0) {
     try {
       collectives = slugs((await ports.whoami()).collectives);
-    } catch {
+    } catch (error) {
       collectives = [];
+      warnings.push(
+        `Could not read the account's collectives, so only the registry was searched: ${
+          why(error)
+        }`,
+      );
     }
   }
   const rows: { row: Row; fromCollective: boolean }[] = [];
   let ok = false;
+  let truncated = false;
   const scopes = [...collectives, null];
   for (const collective of scopes) {
-    if (rows.length >= input.max) break;
+    if (rows.length >= input.max) {
+      // Stopped before this scope was searched: there may be more.
+      truncated = true;
+      break;
+    }
     const args = searchArgs(query, settings, collective ?? undefined);
-    let found: unknown[];
+    let found: Row[];
     try {
+      // Only the fields Search reads are remembered.
       found = await remembered(
         cache,
-        `search:${args.join(" ")}`,
+        `rows:${args.join(" ")}`,
         now,
-        () => ports.search(args),
+        async () =>
+          (await ports.search(args)).map(rowOf).filter((r): r is Row =>
+            r !== null
+          ),
       );
       ok = true;
-    } catch {
+    } catch (error) {
+      warnings.push(
+        `${
+          collective ? `The search of @${collective}` : "The registry search"
+        } failed: ${why(error)}`,
+      );
       continue;
     }
-    for (const r of found) {
-      const row = rowOf(r);
-      if (!row || rows.some((k) => k.row.name === row.name)) continue;
-      // Scope locally too; do not trust a search result's prefix match.
-      if (collective && !row.name.toLowerCase().startsWith(`@${collective}/`)) {
-        continue;
-      }
+    // Scope locally too; do not trust a search result's prefix match.
+    const usable = found.filter((row, i) =>
+      found.findIndex((r) => r.name === row.name) === i &&
+      !rows.some((k) => k.row.name === row.name) &&
+      (!collective || row.name.toLowerCase().startsWith(`@${collective}/`))
+    );
+    const room = input.max - rows.length;
+    if (usable.length > room) truncated = true;
+    for (const row of usable.slice(0, room)) {
       rows.push({ row, fromCollective: collective !== null });
-      if (rows.length >= input.max) break;
     }
   }
   const found: Found[] = [];
   for (const { row, fromCollective } of rows) {
     found.push(
-      await candidate(row, fromCollective, input.barriers, ports, now, cache),
+      await candidate(
+        row,
+        fromCollective,
+        input.barriers,
+        ports,
+        now,
+        cache,
+        warnings,
+      ),
     );
   }
   // Deprecated or yanked candidates are shown, never suggested (S7).
@@ -379,10 +442,12 @@ export async function find(
       scope: { collectives, registry: true },
       ok,
       found,
+      truncated,
       hint: ok
         ? reuseHint(usable, OUR_SCOPES, found.length - usable.length)
         : null,
     },
     cache,
+    warnings,
   };
 }

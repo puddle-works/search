@@ -41,9 +41,13 @@ contracts.
    which adds no barrier.
 7. Deprecated or yanked candidates are listed with their barriers but left out
    of the Reuse and Smoosh hint. Other barriers are shown, not scored.
-8. Reads are remembered for a day: each search, each extension's registry facts,
-   and each `extension@version`'s rubric. Each swamp command and each GitHub
-   read times out after 15 seconds.
+8. Search says what it couldn't read. Each failed read (the account's
+   collectives, a search, an extension's facts, a rubric) is logged as a warning
+   with the reason, and `truncated` says when more matched than `max`.
+9. Reads are remembered for a day: each search, each extension's registry facts,
+   and each `extension@version`'s rubric. Only the fields Search reads are kept,
+   so the stored cache names no one. Each swamp command and each GitHub read
+   times out after 15 seconds.
 
 ## Consequences
 

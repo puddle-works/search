@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.6.7";
 
 /** The format this module reads and writes. */
 export const FORMAT = "puddleworks.dev/search-result/v1";
@@ -59,6 +59,8 @@ export const SearchResultSchema = z.object({
   searchedAt: z.string(),
   ok: z.boolean(),
   found: z.array(FoundSchema),
+  // True when more matched than max. Results written before it read as false.
+  truncated: z.boolean().default(false),
   hint: HintSchema.nullable(),
 });
 
