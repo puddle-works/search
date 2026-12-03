@@ -31,6 +31,8 @@ jobs:
     uses: puddle-works/puddle-tooling/.github/workflows/guardrails-check.yml@v0.2.3
     with:
       tooling-ref: v0.2.3
+  # publish.sh sets SWAMP_EXTENSION_REVIEW_DIR to the repository root, so the
+  # dry run finds the committed review report in swamp-extension-review/.
   publish:
     uses: puddle-works/puddle-tooling/.github/workflows/publish.yml@v0.2.3
     with:
