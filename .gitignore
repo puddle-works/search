@@ -14,3 +14,6 @@
 .claude/scheduled_tasks.lock
 .claude/scheduled_tasks.json
 # END swamp managed section
+
+# The local vault swamp repo init creates; never committed
+vaults/
