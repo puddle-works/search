@@ -27,6 +27,11 @@ swamp extension pull @puddleworks/search
 swamp behavior create @puddleworks/search search
 ```
 
+Search is private in the swamp registry for now, so only members of the
+`@puddleworks` collective can pull it. It becomes public only when a named
+person says yes ([ADR 0002](docs/adr/0002-private-first-in-the-registry.md)).
+The code on GitHub is public either way.
+
 ## Use
 
 Find candidates for a request:
@@ -134,6 +139,30 @@ The code is in `extensions/models/`:
 - `_lib/contract.ts`: the `search-result/v1` contract.
 
 Decisions are recorded in [docs/adr](docs/adr).
+
+## Publish
+
+CI runs the publish check on every pull request and on `main`, but only as a dry
+run: it never pushes. Publishing a version is a separate, approved step:
+
+```sh
+make publish VISIBILITY=private DRY_RUN=1   # every check, nothing pushed
+make publish VISIBILITY=private             # push the version in manifest.yaml
+```
+
+It runs the tests, swamp's format and quality checks, and the registry's dry
+run, and stops on any warning. One of those checks is the review report: each
+version's code is reviewed, and the report is committed in
+`swamp-extension-review/`, named after the content hash it covers. Any change to
+the published files (the code, `manifest.yaml`, `README.md` or `LICENSE`)
+changes the hash, so it needs a new report.
+
+`VISIBILITY` must match `visibility:` in `manifest.yaml`, which is `private`.
+Making Search public is a different step, not a publish: someone runs
+`swamp extension visibility @puddleworks/search --set public` once a named
+person has said yes, and the manifest and CI then switch to `public` in the same
+pull request. [ADR 0002](docs/adr/0002-private-first-in-the-registry.md) has the
+commands and the checks.
 
 ## Licence
 

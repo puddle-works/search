@@ -6,7 +6,7 @@ labels:
   - search
   - reuse
   - registry
-visibility: public
+visibility: private
 license: MIT
 repository: "https://github.com/puddle-works/search"
 additionalFiles:
