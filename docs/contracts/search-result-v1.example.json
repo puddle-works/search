@@ -1,0 +1,72 @@
+{
+  "format": "puddleworks.dev/search-result/v1",
+  "ref": "capture:request-7f3a",
+  "query": "branches stale",
+  "scope": { "collectives": ["puddleworks", "team-a"], "registry": true },
+  "filters": { "label": "", "contentType": "", "licensed": false },
+  "searchedAt": "2026-12-01T15:00:00.000Z",
+  "ok": true,
+  "found": [
+    {
+      "name": "@puddleworks/stale-repos",
+      "description": "Lists branches nobody has touched in 90 days.",
+      "labels": ["puddlerouter-recipe", "effects-read"],
+      "fromCollective": true,
+      "version": "2026.11.20.1",
+      "facts": {
+        "license": "MIT",
+        "repository": "https://github.com/puddle-works/stale-repos",
+        "repositoryVerified": true,
+        "score": 88,
+        "updatedAt": "2026-11-20T10:00:00.000Z",
+        "deprecated": null,
+        "yanked": null,
+        "review": { "version": "2026.11.20.1", "issues": [] },
+        "reviewChecked": true
+      },
+      "barriers": []
+    },
+    {
+      "name": "@someone/branch-tools",
+      "description": "Branch housekeeping.",
+      "labels": [],
+      "fromCollective": false,
+      "version": "2026.10.01.1",
+      "facts": {
+        "license": null,
+        "repository": "https://github.com/someone/branch-tools",
+        "repositoryVerified": true,
+        "score": 72,
+        "updatedAt": "2026-10-01T09:00:00.000Z",
+        "deprecated": null,
+        "yanked": null,
+        "review": null,
+        "reviewChecked": true
+      },
+      "barriers": [
+        {
+          "key": "licence",
+          "text": "No licence in the registry, so another team can't tell whether they may reuse it."
+        },
+        {
+          "key": "score",
+          "text": "The registry quality score is below the local guideline of 80."
+        },
+        {
+          "key": "labels",
+          "text": "No labels, so it is hard to find by searching the registry."
+        },
+        {
+          "key": "review-missing",
+          "text": "The repository has no swamp-extension-review files, so nothing shows the extension was reviewed."
+        }
+      ]
+    }
+  ],
+  "truncated": false,
+  "hint": {
+    "suggestion": "reuse",
+    "verdicts": ["done"],
+    "reason": "@puddleworks/stale-repos already ships puddlerouter recipes; one may answer it as asked."
+  }
+}
